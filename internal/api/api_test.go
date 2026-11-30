@@ -425,6 +425,60 @@ func TestPartLife(t *testing.T) {
 	}
 }
 
+func TestFluidConsumption(t *testing.T) {
+	e := newEnv(t)
+	makeVehicle(t, e)
+
+	// Базовая точка: масло залито на ремонте.
+	e.ok("POST", "/v1/vehicles/1/fluids", `{"fluid":"engine_oil","checked_on":"2026-11-16",
+		"km":163724,"action":"change","amount_ml":4500,"level":"max","note":"после ремонта, 4,5 л"}`)
+
+	// Проверка без долива — уровень на месте.
+	e.ok("POST", "/v1/vehicles/1/fluids", `{"checked_on":"2026-11-30","km":167500,"level":"max"}`)
+
+	rep := e.ok("GET", "/v1/vehicles/1/fluids?fluid=engine_oil", "")
+	if num(t, rep, "total_topup_ml") != 0 {
+		t.Fatalf("доливов быть не должно: %#v", rep["total_topup_ml"])
+	}
+	if rep["verdict"] == nil || rep["last_level"] != "max" {
+		t.Fatalf("нет вердикта или уровня: %#v", rep)
+	}
+
+	// Первый долив 300 мл на 167 000, второй 200 мл на 170 000 → 200 мл / 3000 км.
+	e.ok("POST", "/v1/vehicles/1/fluids", `{"checked_on":"2026-12-20","km":170000,
+		"action":"topup","amount_ml":200,"level":"max"}`)
+	e.ok("POST", "/v1/vehicles/1/fluids", `{"checked_on":"2027-02-01","km":173000,
+		"action":"topup","amount_ml":250,"level":"max"}`)
+
+	rep = e.ok("GET", "/v1/vehicles/1/fluids?fluid=engine_oil", "")
+	intervals, _ := rep["intervals"].([]any)
+	if len(intervals) != 1 {
+		t.Fatalf("интервалов: ожидался 1, получено %d: %#v", len(intervals), rep["intervals"])
+	}
+	iv := intervals[0].(map[string]any)
+	if num(t, iv, "km") != 3000 {
+		t.Fatalf("пробег интервала: %#v", iv)
+	}
+	if got := num(t, iv, "ml_per_1000km"); got < 83.3 || got > 83.4 {
+		t.Fatalf("расход на интервале: ожидалось ~83.3, получено %v", got)
+	}
+	// 450 мл на (173 000 − 163 724) = 9 276 км → 48,5 мл/1000.
+	if num(t, rep, "total_topup_ml") != 450 {
+		t.Fatalf("всего долито: %#v", rep["total_topup_ml"])
+	}
+	if got := num(t, rep, "ml_per_1000km"); got < 48 || got > 49 {
+		t.Fatalf("общий расход: %#v", got)
+	}
+	if rep["verdict"] == nil {
+		t.Fatalf("вердикт не посчитан")
+	}
+
+	// Долив без количества — ошибка.
+	if code, _ := e.do("POST", "/v1/vehicles/1/fluids", `{"checked_on":"2027-03-01","km":174000,"action":"topup"}`, true); code != http.StatusBadRequest {
+		t.Fatalf("долив без amount_ml: ожидался 400, получено %d", code)
+	}
+}
+
 func itoa(n int64) string {
 	return strconv.FormatInt(n, 10)
 }

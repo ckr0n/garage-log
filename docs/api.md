@@ -187,6 +187,36 @@
 
 ---
 
+## Жидкости и расход масла
+
+Расход считается не «на глаз», а по доливам: сколько долито между двумя замерами
+до одного и того же уровня.
+
+### `POST /v1/vehicles/{id}/fluids`
+
+```json
+{"fluid":"engine_oil","checked_on":"2026-11-30","km":167500,"level":"max",
+ "action":"check","note":"холодный мотор, ровная площадка, 15 мин после остановки"}
+```
+
+- `action`: `check` (просто замер), `topup` (долив, обязателен `amount_ml`),
+  `change` (замена — базовая точка).
+- `level`: `below_min` · `min` · `mid` · `max`.
+- `fluid`: `engine_oil` · `coolant` · `brake` · `transmission` · `washer` · `power_steering`.
+
+### `GET /v1/vehicles/{id}/fluids?fluid=engine_oil`
+
+```json
+{"fluid":"engine_oil","total_topup_ml":450,"total_km":9276,"ml_per_1000km":48.5,
+ "verdict":"норма (до 200 мл/1000 км)","last_level":"max","last_check_on":"2027-02-01",
+ "intervals":[{"from_km":170000,"to_km":173000,"km":3000,"amount_ml":250,"ml_per_1000km":83.3}],
+ "readings":[...]}
+```
+
+Пороги вердикта: до 200 мл/1000 км — норма; 200–500 — наблюдать и искать течи;
+больше 500 — причина не устранена (кольца, маслосъёмные колпачки или течь).
+Пока нет ни одного интервала «долив → долив», вердикт — `нет данных`.
+
 ## Регламент
 
 ### `POST /v1/vehicles/{id}/rules`

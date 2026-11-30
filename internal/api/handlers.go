@@ -274,6 +274,36 @@ func (s *Server) addOdometer(w http.ResponseWriter, r *http.Request) {
 	s.created(w, res)
 }
 
+func (s *Server) listFluids(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r, "id")
+	if !ok {
+		return
+	}
+	rep, err := s.st.FluidReport(r.Context(), id, r.URL.Query().Get("fluid"))
+	if err != nil {
+		s.err(w, err)
+		return
+	}
+	s.ok(w, rep)
+}
+
+func (s *Server) addFluid(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r, "id")
+	if !ok {
+		return
+	}
+	var in store.FluidInput
+	if !s.decode(w, r, &in) {
+		return
+	}
+	reading, err := s.st.AddFluidReading(r.Context(), id, in)
+	if err != nil {
+		s.err(w, err)
+		return
+	}
+	s.created(w, reading)
+}
+
 func (s *Server) listShops(w http.ResponseWriter, r *http.Request) {
 	list, err := s.st.ListShops(r.Context())
 	if err != nil {

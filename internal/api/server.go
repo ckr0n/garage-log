@@ -50,6 +50,8 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("GET /v1/vehicles/{id}/parts/life", s.auth(s.partLife))
 	mux.Handle("GET /v1/vehicles/{id}/export.csv", s.auth(s.exportCSV))
 	mux.Handle("POST /v1/vehicles/{id}/odometer", s.auth(s.addOdometer))
+	mux.Handle("GET /v1/vehicles/{id}/fluids", s.auth(s.listFluids))
+	mux.Handle("POST /v1/vehicles/{id}/fluids", s.auth(s.addFluid))
 	mux.Handle("GET /v1/vehicles/{id}/attachments", s.auth(s.listVehicleAttachments))
 	mux.Handle("POST /v1/vehicles/{id}/attachments", s.auth(s.addAttachment))
 	mux.Handle("GET /v1/visits/{id}", s.auth(s.getVisit))
