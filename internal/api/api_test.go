@@ -198,6 +198,11 @@ func TestCreateVisitWithNestedLines(t *testing.T) {
 		t.Fatalf("сервисов: ожидался 1: %#v", shops)
 	}
 
+	// Один визит: ₽/1000 км ещё не считается — интервала нет.
+	if sum := e.ok("GET", "/v1/vehicles/1/summary", ""); num(t, sum, "rub_per_1000km") != 0 {
+		t.Fatalf("при одном визите ₽/1000 км должен быть 0: %#v", sum["rub_per_1000km"])
+	}
+
 	// Пробег из визита попал в текущий.
 	veh := e.ok("GET", "/v1/vehicles/1", "")
 	if num(t, veh, "odometer_km") != 160000 {

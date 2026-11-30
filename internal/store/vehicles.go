@@ -330,7 +330,9 @@ func (s *Store) Summary(ctx context.Context, vehicleID int64) (VehicleSummary, e
 	out.FirstVisit = strPtr(firstVisit)
 	out.LastVisit = strPtr(lastVisit)
 	out.KmTracked = out.OdometerKm - out.FirstKm
-	if out.KmTracked > 0 && out.Spent > 0 {
+	// ₽/1000 км имеет смысл только когда есть интервал между визитами:
+	// при одном визите вся сумма делится на пробег «после», и цифра врёт на порядок.
+	if out.Visits >= 2 && out.KmTracked > 0 && out.Spent > 0 {
 		out.RubPer1000 = float64(out.Spent) / 100 / float64(out.KmTracked) * 1000
 	}
 	if out.Visits > 0 {
