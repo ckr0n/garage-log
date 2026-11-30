@@ -122,6 +122,64 @@ func (s *Server) deleteVisit(w http.ResponseWriter, r *http.Request) {
 	s.ok(w, map[string]any{"deleted": id})
 }
 
+func (s *Server) patchVisit(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r, "id")
+	if !ok {
+		return
+	}
+	var p store.VisitPatch
+	if !s.decode(w, r, &p) {
+		return
+	}
+	v, err := s.st.PatchVisit(r.Context(), id, p)
+	if err != nil {
+		s.err(w, err)
+		return
+	}
+	s.ok(w, v)
+}
+
+func (s *Server) patchRule(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r, "id")
+	if !ok {
+		return
+	}
+	var p store.RulePatch
+	if !s.decode(w, r, &p) {
+		return
+	}
+	rule, err := s.st.PatchRule(r.Context(), id, p)
+	if err != nil {
+		s.err(w, err)
+		return
+	}
+	s.ok(w, rule)
+}
+
+func (s *Server) deleteOdometer(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r, "id")
+	if !ok {
+		return
+	}
+	if err := s.st.DeleteOdometerReading(r.Context(), id); err != nil {
+		s.err(w, err)
+		return
+	}
+	s.ok(w, map[string]any{"deleted": id})
+}
+
+func (s *Server) deleteFluid(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r, "id")
+	if !ok {
+		return
+	}
+	if err := s.st.DeleteFluidReading(r.Context(), id); err != nil {
+		s.err(w, err)
+		return
+	}
+	s.ok(w, map[string]any{"deleted": id})
+}
+
 func (s *Server) summary(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(w, r, "id")
 	if !ok {

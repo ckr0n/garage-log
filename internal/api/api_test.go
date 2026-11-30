@@ -479,6 +479,55 @@ func TestFluidConsumption(t *testing.T) {
 	}
 }
 
+func TestEdits(t *testing.T) {
+	e := newEnv(t)
+	makeVehicle(t, e)
+
+	v := e.ok("POST", "/v1/vehicles/1/visits", `{"visited_on":"2026-11-16","odometer_km":163724,
+		"works":[{"title":"Замена масла ДВС","labor_cost":900}]}`)
+	visitID := itoa(int64(num(t, v, "id")))
+
+	// Печатный пробег в счёте оказался неверным — правим шапку визита.
+	patched := e.ok("PATCH", "/v1/visits/"+visitID, `{"odometer_km":167500,
+		"note":"в счёте напечатан 163 724 — ошибочный, фактический 167 500"}`)
+	if num(t, patched, "odometer_km") != 167500 {
+		t.Fatalf("пробег визита не поправился: %#v", patched["odometer_km"])
+	}
+	if num(t, patched, "labor") != 900 {
+		t.Fatalf("суммы поехали при правке шапки: %#v", patched["labor"])
+	}
+	if veh := e.ok("GET", "/v1/vehicles/1", ""); num(t, veh, "odometer_km") != 167500 {
+		t.Fatalf("показание одометра от визита не синхронизировалось: %#v", veh["odometer_km"])
+	}
+
+	// Правило сдвигается правкой last_km.
+	e.ok("POST", "/v1/vehicles/1/rules", `{"title":"Масло ДВС","match_pattern":"масло",
+		"interval_km":10000,"last_done_on":"2026-11-16","last_km":163724}`)
+	rule := e.ok("PATCH", "/v1/rules/1", `{"last_km":167500}`)
+	if num(t, rule, "last_km") != 167500 {
+		t.Fatalf("правило не поправилось: %#v", rule["last_km"])
+	}
+	due := e.ok("GET", "/v1/vehicles/1/due", "")
+	items, _ := due["due"].([]any)
+	if len(items) != 1 || num(t, items[0].(map[string]any), "due_km") != 177500 {
+		t.Fatalf("срок после правки правила: %#v", items)
+	}
+
+	// Ошибочный замер жидкости удаляется.
+	f := e.ok("POST", "/v1/vehicles/1/fluids", `{"checked_on":"2026-11-16","km":163724,
+		"action":"change","amount_ml":4500,"level":"max"}`)
+	if code, _ := e.do("DELETE", "/v1/fluids/"+itoa(int64(num(t, f, "id"))), "", true); code != http.StatusOK {
+		t.Fatalf("удаление замера: код %d", code)
+	}
+	rep := e.ok("GET", "/v1/vehicles/1/fluids", "")
+	if readings, _ := rep["readings"].([]any); len(readings) != 0 {
+		t.Fatalf("замер не удалился: %#v", rep["readings"])
+	}
+	if code, _ := e.do("DELETE", "/v1/fluids/999", "", true); code != http.StatusNotFound {
+		t.Fatalf("удаление несуществующего замера: код %d", code)
+	}
+}
+
 func itoa(n int64) string {
 	return strconv.FormatInt(n, 10)
 }
