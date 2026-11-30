@@ -1,0 +1,31 @@
+[Unit]
+Description=garage-log — журнал ТО автомобилей (HTTP API)
+Documentation=https://github.com/ckr0n/garage-log
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=hermes
+Group=hermes
+StateDirectory=garage-log
+StateDirectoryMode=0750
+Environment=GARAGE_ADDR=127.0.0.1:9130
+Environment=GARAGE_DB=/var/lib/garage-log/garage.db
+EnvironmentFile=-/etc/garage-log/garage.env
+ExecStart=/usr/local/bin/garage-log
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=read-only
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+ReadWritePaths=/var/lib/garage-log
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,8 @@
+bin/
+*.db
+*.db-wal
+*.db-shm
+garage-*.db
+.env
+backups/
+*.log
