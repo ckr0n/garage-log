@@ -66,7 +66,8 @@ curl -s -H "Authorization: Bearer $T" -X POST localhost:9130/v1/vehicles/1/visit
 curl -s -H "Authorization: Bearer $T" localhost:9130/v1/vehicles/1/summary
 ```
 
-Полное описание ручек — [docs/api.md](docs/api.md).
+Полное описание ручек — [docs/api.md](docs/api.md), порядок работы агента с журналом —
+[docs/agent-playbook.md](docs/agent-playbook.md).
 
 ## Развёртывание
 
