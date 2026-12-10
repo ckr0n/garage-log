@@ -139,6 +139,117 @@ func (s *Server) patchVisit(w http.ResponseWriter, r *http.Request) {
 	s.ok(w, v)
 }
 
+func (s *Server) addWork(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r, "id")
+	if !ok {
+		return
+	}
+	var in store.WorkInput
+	if !s.decode(w, r, &in) {
+		return
+	}
+	res, err := s.st.AddWork(r.Context(), id, in)
+	if err != nil {
+		s.err(w, err)
+		return
+	}
+	s.created(w, res)
+}
+
+func (s *Server) patchWork(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r, "id")
+	if !ok {
+		return
+	}
+	var p store.WorkPatch
+	if !s.decode(w, r, &p) {
+		return
+	}
+	res, err := s.st.PatchWork(r.Context(), id, p)
+	if err != nil {
+		s.err(w, err)
+		return
+	}
+	s.ok(w, res)
+}
+
+func (s *Server) deleteWork(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r, "id")
+	if !ok {
+		return
+	}
+	res, err := s.st.DeleteWork(r.Context(), id)
+	if err != nil {
+		s.err(w, err)
+		return
+	}
+	s.ok(w, res)
+}
+
+func (s *Server) addPart(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r, "id")
+	if !ok {
+		return
+	}
+	var in store.PartLineInput
+	if !s.decode(w, r, &in) {
+		return
+	}
+	res, err := s.st.AddPart(r.Context(), id, in)
+	if err != nil {
+		s.err(w, err)
+		return
+	}
+	s.created(w, res)
+}
+
+func (s *Server) patchPart(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r, "id")
+	if !ok {
+		return
+	}
+	var p store.PartPatch
+	if !s.decode(w, r, &p) {
+		return
+	}
+	res, err := s.st.PatchPart(r.Context(), id, p)
+	if err != nil {
+		s.err(w, err)
+		return
+	}
+	s.ok(w, res)
+}
+
+func (s *Server) deletePart(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r, "id")
+	if !ok {
+		return
+	}
+	res, err := s.st.DeletePart(r.Context(), id)
+	if err != nil {
+		s.err(w, err)
+		return
+	}
+	s.ok(w, res)
+}
+
+func (s *Server) reorderVisit(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r, "id")
+	if !ok {
+		return
+	}
+	var in store.OrderInput
+	if !s.decode(w, r, &in) {
+		return
+	}
+	res, err := s.st.ReorderVisit(r.Context(), id, in)
+	if err != nil {
+		s.err(w, err)
+		return
+	}
+	s.ok(w, res)
+}
+
 func (s *Server) patchRule(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(w, r, "id")
 	if !ok {
