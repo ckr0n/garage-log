@@ -7,11 +7,12 @@ import (
 	"strings"
 )
 
-// VisitPatch — правка шапки визита. Строки работ и запчастей не трогаются:
-// для них визит удаляется и заводится заново, чтобы суммы не разъезжались.
+// VisitPatch — правка шапки визита. Строки работ и запчастей здесь не трогаются:
+// для них есть отдельные ручки POST/PATCH/DELETE /v1/works|parts.
 type VisitPatch struct {
 	VisitedOn         *string `json:"visited_on"`
 	OdometerKm        *int64  `json:"odometer_km"`
+	ShopID            *int64  `json:"shop_id"`
 	Reason            *string `json:"reason"`
 	Note              *string `json:"note"`
 	OtherCost         *Money  `json:"other_cost"`
@@ -66,6 +67,23 @@ func (s *Store) PatchVisit(ctx context.Context, id int64, p VisitPatch) (Visit, 
 	if p.Note != nil {
 		sets = append(sets, "note = ?")
 		args = append(args, nullStr(*p.Note))
+	}
+	if p.ShopID != nil {
+		if *p.ShopID == 0 {
+			sets = append(sets, "shop_id = ?")
+			args = append(args, nil)
+		} else {
+			var n int
+			if err := tx.QueryRowContext(ctx,
+				`SELECT count(*) FROM shops WHERE id = ? AND deleted_at IS NULL`, *p.ShopID).Scan(&n); err != nil {
+				return Visit{}, err
+			}
+			if n == 0 {
+				return Visit{}, invalid("shop_id %d: сервис не найден", *p.ShopID)
+			}
+			sets = append(sets, "shop_id = ?")
+			args = append(args, *p.ShopID)
+		}
 	}
 	if p.OtherCost != nil {
 		if *p.OtherCost < 0 {

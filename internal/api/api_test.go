@@ -528,6 +528,122 @@ func TestEdits(t *testing.T) {
 	}
 }
 
+func TestVisitLines(t *testing.T) {
+	e := newEnv(t)
+	makeVehicle(t, e)
+
+	v := e.ok("POST", "/v1/vehicles/1/visits", `{"visited_on":"2026-12-02",
+		"works":[{"title":"Замок двери — снятие и установка","labor_cost":1400}],
+		"parts":[{"name":"Датчик ABS","brand":"GSP","part_number":"9A0361","qty":1,
+			"unit_price":1533,"work_index":0}]}`)
+	visitID := itoa(int64(num(t, v, "id")))
+	workID := itoa(int64(num(t, v["works"].([]any)[0].(map[string]any), "id")))
+	partID := itoa(int64(num(t, v["parts_list"].([]any)[0].(map[string]any), "id")))
+	if num(t, v, "total") != 2933 {
+		t.Fatalf("итог визита: %#v", v["total"])
+	}
+
+	// Оказалось, что деталь меняли, а не только снимали — правим название строки,
+	// визит при этом не пересоздаётся и id не меняется.
+	res := e.ok("PATCH", "/v1/works/"+workID, `{"title":"Замок двери — замена"}`)
+	visit := res["visit"].(map[string]any)
+	if itoa(int64(num(t, visit, "id"))) != visitID {
+		t.Fatalf("визит переехал: %#v", visit["id"])
+	}
+	if title := visit["works"].([]any)[0].(map[string]any)["title"]; title != "Замок двери — замена" {
+		t.Fatalf("название работы не поправилось: %#v", title)
+	}
+	if num(t, visit, "labor") != 1400 {
+		t.Fatalf("сумма работ поехала: %#v", visit["labor"])
+	}
+
+	// Досыпаем строку работ: встаёт в конец и сразу попадает в итог.
+	res = e.ok("POST", "/v1/visits/"+visitID+"/works", `{"title":"Панель приборов — частичное снятие","labor_cost":3200}`)
+	visit = res["visit"].(map[string]any)
+	works := visit["works"].([]any)
+	if len(works) != 2 {
+		t.Fatalf("работ стало %d, ожидалось 2", len(works))
+	}
+	if num(t, visit, "total") != 6133 {
+		t.Fatalf("итог после добавления работы: %#v", visit["total"])
+	}
+
+	// Запчасть владельца: своя, б/у, привязана к работе по id.
+	res = e.ok("POST", "/v1/visits/"+visitID+"/parts", `{"name":"Замок двери правый передний",
+		"qty":1,"unit_price":4350,"work_id":`+workID+`,"note":"б/у, куплена владельцем"}`)
+	visit = res["visit"].(map[string]any)
+	if num(t, visit, "parts") != 5883 {
+		t.Fatalf("сумма запчастей: %#v", visit["parts"])
+	}
+
+	// Цена б/у-детали уточнилась — правим строку.
+	res = e.ok("PATCH", "/v1/parts/"+partID, `{"unit_price":1600}`)
+	visit = res["visit"].(map[string]any)
+	if num(t, visit, "parts") != 5950 {
+		t.Fatalf("сумма запчастей после правки цены: %#v", visit["parts"])
+	}
+
+	// Удаление работы: её запчасти остаются в визите без привязки, и об этом сказано.
+	res = e.ok("DELETE", "/v1/works/"+workID, "")
+	if num(t, res, "parts_unlinked") != 2 {
+		t.Fatalf("отвязанных запчастей: %#v", res["parts_unlinked"])
+	}
+	visit = res["visit"].(map[string]any)
+	if num(t, visit, "labor") != 3200 || num(t, visit, "parts") != 5950 {
+		t.Fatalf("итоги после удаления работы: labor %#v parts %#v", visit["labor"], visit["parts"])
+	}
+	if len(visit["parts_list"].([]any)) != 2 {
+		t.Fatalf("запчасть пропала вместе с работой: %#v", visit["parts_list"])
+	}
+
+	// Порядок строк задаётся явно; неполный список отвергается.
+	var ids []string
+	for _, w := range visit["works"].([]any) {
+		ids = append(ids, itoa(int64(num(t, w.(map[string]any), "id"))))
+	}
+	var pids []string
+	for _, p := range visit["parts_list"].([]any) {
+		pids = append(pids, itoa(int64(num(t, p.(map[string]any), "id"))))
+	}
+	if code, body := e.do("PUT", "/v1/visits/"+visitID+"/order",
+		`{"works":[],"parts":[`+strings.Join(pids, ",")+`]}`, true); code != http.StatusBadRequest {
+		t.Fatalf("неполный список работ принят: код %d, тело %s", code, body)
+	}
+	e.ok("PUT", "/v1/visits/"+visitID+"/order",
+		`{"works":[`+strings.Join(reverse(ids), ",")+`],"parts":[`+strings.Join(reverse(pids), ",")+`]}`)
+
+	// Отказы: чужой id, пустое название, нулевое количество, несуществующий сервис.
+	if code, _ := e.do("PATCH", "/v1/works/9999", `{"title":"нет такой"}`, true); code != http.StatusNotFound {
+		t.Fatalf("правка несуществующей работы: код %d", code)
+	}
+	if code, _ := e.do("PATCH", "/v1/parts/9999", `{"unit_price":1}`, true); code != http.StatusNotFound {
+		t.Fatalf("правка несуществующей запчасти: код %d", code)
+	}
+	if code, _ := e.do("POST", "/v1/visits/"+visitID+"/works", `{"title":"   "}`, true); code != http.StatusBadRequest {
+		t.Fatalf("пустое название работы принято: код %d", code)
+	}
+	if code, _ := e.do("PATCH", "/v1/parts/"+pids[0], `{"qty":0}`, true); code != http.StatusBadRequest {
+		t.Fatalf("нулевое количество принято: код %d", code)
+	}
+	if code, _ := e.do("PATCH", "/v1/visits/"+visitID, `{"shop_id":999}`, true); code != http.StatusBadRequest {
+		t.Fatalf("несуществующий сервис принят: код %d", code)
+	}
+
+	// Строка живёт только внутри живого визита: удалили визит — правка строки даёт 404.
+	e.ok("DELETE", "/v1/visits/"+visitID, "")
+	if code, _ := e.do("PATCH", "/v1/works/"+ids[0], `{"title":"поздно"}`, true); code != http.StatusNotFound {
+		t.Fatalf("правка строки удалённого визита: код %d", code)
+	}
+}
+
+func reverse(in []string) []string {
+	out := make([]string, len(in))
+	for i, s := range in {
+		out[len(in)-1-i] = s
+	}
+	return out
+}
+
 func itoa(n int64) string {
 	return strconv.FormatInt(n, 10)
 }
